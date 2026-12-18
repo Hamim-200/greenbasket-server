@@ -1,11 +1,21 @@
-import app from './app.js';
-import { env } from './config/env.js';
+import app from "./app.js";
+import { connectDB } from "./config/db.js";
+import { env } from "./config/env.js";
 
-// On Vercel, the platform runs the exported app itself (it sets process.env.VERCEL).
-// On your computer, we start a normal HTTP server.
+// Locally we connect first, then listen. On Vercel the platform imports `app`
+// and the ensureDb middleware connects on the first request instead.
 if (!process.env.VERCEL) {
+  try {
+    const conn = await connectDB();
+    console.log(`MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    console.error("Check MONGODB_URI in .env and Network Access in MongoDB Atlas.");
+    process.exit(1);
+  }
+
   app.listen(env.port, () => {
-    console.log(`GreenBasket API running at http://localhost:${env.port}`);
+    console.log(`GreenBasket API running on http://localhost:${env.port}`);
   });
 }
 

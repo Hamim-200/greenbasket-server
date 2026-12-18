@@ -1,68 +1,53 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import { env } from './config/env.js';
+import cors from "cors";
+import express from "express";
+import helmet from "helmet";
+import { dbState } from "./config/db.js";
+import { env } from "./config/env.js";
+import { ensureDb } from "./middlewares/ensureDb.js";
+import { errorHandler, notFound } from "./middlewares/error.js";
+import apiRoutes from "./routes/index.js";
 
 const app = express();
 
-// Security headers (hides "X-Powered-By: Express", adds safe defaults)
-app.use(helmet());
+app.set("trust proxy", 1); // Vercel sits behind a proxy
+app.disable("x-powered-by");
 
-// Only our own frontend(s) may call this API from a browser
+app.use(helmet());
 app.use(
   cors({
     origin(origin, callback) {
-      // Requests without an Origin header (Thunder Client, Postman, Stripe webhooks) are allowed
-      if (!origin || env.clientUrls.includes(origin)) {
-        return callback(null, true);
-      }
+      // Allow tools like Thunder Client (no Origin header) and our own client URLs.
+      if (!origin || env.clientUrls.includes(origin.replace(/\/$/, ""))) return callback(null, true);
       const error = new Error(`Origin ${origin} is not allowed by CORS`);
-      error.status = 403;
+      error.statusCode = 403;
       return callback(error);
     },
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    // Better Auth sends tokens back in these headers; the browser may read them
-    exposedHeaders: ['set-auth-token', 'set-auth-jwt'],
-  })
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["set-auth-token", "set-auth-jwt"],
+  }),
 );
 
-// Read JSON request bodies (max 1 MB)
-app.use(express.json({ limit: '1mb' }));
+// Better Auth's handler will be mounted here (before express.json) in the auth batch.
 
-// Routes
-app.get('/', (req, res) => {
-  res.json({ success: true, message: 'GreenBasket API is running' });
+app.use(express.json({ limit: "1mb" }));
+
+app.get("/", (_req, res) => {
+  res.json({ success: true, message: "GreenBasket API is running", data: { docs: "/api/health" } });
 });
 
-app.get('/api/health', (req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({
     success: true,
-    message: 'OK',
-    data: {
-      status: 'ok',
-      environment: env.nodeEnv,
-      time: new Date().toISOString(),
-    },
+    message: "OK",
+    data: { status: "ok", environment: env.nodeEnv, database: dbState(), time: new Date().toISOString() },
   });
 });
 
-// 404 for any route we did not define
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: `Route not found: ${req.method} ${req.originalUrl}`,
-  });
-});
+// Everything below needs MongoDB.
+app.use("/api", ensureDb, apiRoutes);
 
-// Central error handler (must have 4 arguments)
-app.use((err, req, res, next) => {
-  if (res.headersSent) return next(err);
-  const status = err.status || 500;
-  if (status === 500) console.error(err);
-  res.status(status).json({
-    success: false,
-    message: status === 500 ? 'Something went wrong on the server' : err.message,
-  });
-});
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
