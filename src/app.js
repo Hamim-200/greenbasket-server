@@ -1,8 +1,10 @@
 import cors from "cors";
 import express from "express";
+import { toNodeHandler } from "better-auth/node";
 import helmet from "helmet";
 import { dbState } from "./config/db.js";
 import { env } from "./config/env.js";
+import { auth } from "./lib/auth.js";
 import { ensureDb } from "./middlewares/ensureDb.js";
 import { errorHandler, notFound } from "./middlewares/error.js";
 import apiRoutes from "./routes/index.js";
@@ -28,7 +30,10 @@ app.use(
   }),
 );
 
-// Better Auth's handler will be mounted here (before express.json) in the auth batch.
+// Better Auth handles everything under /api/auth (sign up, sign in, Google,
+// session, JWT and JWKS). It must come BEFORE express.json() because it reads
+// the request body itself.
+app.all("/api/auth/*splat", ensureDb, toNodeHandler(auth));
 
 app.use(express.json({ limit: "1mb" }));
 

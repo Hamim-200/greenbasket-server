@@ -19,7 +19,7 @@ export async function connectDB() {
   if (!cached.promise) {
     cached.promise = mongoose
       .connect(env.mongodbUri, {
-        dbName: process.env.MONGODB_DB || "greenbasket",
+        dbName: env.mongodbDb,
         serverSelectionTimeoutMS: 10000,
         maxPoolSize: 10,
       })
