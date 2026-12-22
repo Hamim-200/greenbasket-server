@@ -19,6 +19,13 @@ export const env = {
   authSecret: process.env.BETTER_AUTH_SECRET || "",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || "",
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || "",
+  // Stripe refuses very small charges (about 0.50 USD). Card checkouts below this use cash on delivery.
+  stripeMinBdt: Number(process.env.STRIPE_MIN_BDT) || 70,
 };
+
+// Where Stripe sends the customer back after paying: the first CLIENT_URL
+export const clientUrl = env.clientUrls[0];
 
 export const isProduction = env.nodeEnv === "production";

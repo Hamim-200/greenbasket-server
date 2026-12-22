@@ -25,12 +25,17 @@ export async function returnStock(order, session) {
   }
 }
 
-// Turns the customer's cart into one order per store.
-// Cash on delivery: stock is taken now and the cart is emptied.
-export async function placeOrders({ user, delivery, paymentMethod }) {
+// Turns the customer's cart into one order per store. Stock is taken now for
+// both payment methods, so nobody can buy the same last item twice.
+// Cash on delivery: the orders are placed and the cart is emptied right away.
+// Card: the orders stay hidden (isPlaced false) until Stripe confirms the payment.
+export async function placeOrders({ user, delivery, paymentMethod, minTotal = 0 }) {
   const cart = await buildCart(user._id);
   if (!cart.items.length) throw ApiError.badRequest("Your cart is empty");
   if (cart.summary.hasProblems) throw ApiError.badRequest("Some items in your cart need attention before you can check out");
+  if (cart.summary.total < minTotal) {
+    throw ApiError.badRequest(`Card payment needs a total of at least ৳${minTotal}. Please choose cash on delivery.`);
+  }
 
   const checkoutId = newCheckoutId();
   const isCod = paymentMethod === PAYMENT_METHOD.COD;
@@ -39,7 +44,7 @@ export async function placeOrders({ user, delivery, paymentMethod }) {
 
   try {
     await session.withTransaction(async () => {
-      if (isCod) await takeStock(cart.items, session);
+      await takeStock(cart.items, session);
 
       const docs = cart.stores.map((group) => ({
         orderNumber: newOrderNumber(),
@@ -65,7 +70,7 @@ export async function placeOrders({ user, delivery, paymentMethod }) {
         paymentStatus: PAYMENT_STATUS.UNPAID,
         orderStatus: ORDER_STATUS.PENDING,
         statusHistory: [{ status: ORDER_STATUS.PENDING, note: "Order placed", by: user._id }],
-        stockReserved: isCod,
+        stockReserved: true,
         isPlaced: isCod, // online orders become visible once paid
       }));
 
@@ -76,7 +81,7 @@ export async function placeOrders({ user, delivery, paymentMethod }) {
     await session.endSession();
   }
 
-  return { checkoutId, orders, total: cart.summary.total };
+  return { checkoutId, orders, cart };
 }
 
 // Customer cancels their own order while it is Pending or Confirmed.

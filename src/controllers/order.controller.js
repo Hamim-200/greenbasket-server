@@ -1,4 +1,7 @@
 import { PAYMENT_METHOD } from "../constants/index.js";
+import { env } from "../config/env.js";
+import { isStripeReady } from "../lib/stripe.js";
+import { cancelOpenCheckouts, startCardPayment } from "../services/payment.service.js";
 import { Order } from "../models/index.js";
 import { buildCart } from "../services/cart.service.js";
 import { cancelByCustomer, placeOrders } from "../services/order.service.js";
@@ -13,24 +16,33 @@ export async function previewOrder(req, res) {
 }
 
 // POST /api/orders/checkout { delivery, paymentMethod }
+// Cash on delivery -> orders are placed now.
+// Card -> orders wait, and the customer is sent to Stripe Checkout (data.paymentUrl).
 export async function checkout(req, res) {
   const { delivery, paymentMethod } = req.valid.body;
+  const isCard = paymentMethod === PAYMENT_METHOD.ONLINE;
+  if (isCard && !isStripeReady()) throw ApiError.badRequest("Card payment is not set up yet. Please choose cash on delivery.");
 
-  if (paymentMethod === PAYMENT_METHOD.ONLINE) {
-    // Stripe Checkout is added in the payment batch.
-    throw ApiError.badRequest("Card payment is not available yet. Please choose cash on delivery.");
+  // An unfinished card checkout still holds stock: give it back first
+  await cancelOpenCheckouts(req.user._id, "Replaced by a new checkout");
+
+  const result = await placeOrders({ user: req.user, delivery, paymentMethod, minTotal: isCard ? env.stripeMinBdt : 0 });
+  const summary = {
+    checkoutId: result.checkoutId,
+    total: result.cart.summary.total,
+    orders: result.orders.map((o) => ({ _id: o._id, orderNumber: o.orderNumber, total: o.total })),
+  };
+
+  if (!isCard) {
+    return sendSuccess(res, {
+      status: 201,
+      message: result.orders.length > 1 ? `${result.orders.length} orders placed, one for each store` : "Order placed",
+      data: summary,
+    });
   }
 
-  const result = await placeOrders({ user: req.user, delivery, paymentMethod });
-  sendSuccess(res, {
-    status: 201,
-    message: result.orders.length > 1 ? `${result.orders.length} orders placed, one for each store` : "Order placed",
-    data: {
-      checkoutId: result.checkoutId,
-      total: result.total,
-      orders: result.orders.map((o) => ({ _id: o._id, orderNumber: o.orderNumber, total: o.total })),
-    },
-  });
+  const payment = await startCardPayment({ user: req.user, checkoutId: result.checkoutId, orders: result.orders, cart: result.cart });
+  sendSuccess(res, { status: 201, message: "Redirecting to secure payment", data: { ...summary, ...payment } });
 }
 
 // GET /api/orders/my?status=&page=&limit=

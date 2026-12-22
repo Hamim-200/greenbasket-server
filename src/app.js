@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { ensureDb } from "./middlewares/ensureDb.js";
 import { errorHandler, notFound } from "./middlewares/error.js";
+import { stripeWebhook } from "./controllers/payment.controller.js";
 import apiRoutes from "./routes/index.js";
 
 const app = express();
@@ -34,6 +35,10 @@ app.use(
 // session, JWT and JWKS). It must come BEFORE express.json() because it reads
 // the request body itself.
 app.all("/api/auth/*splat", ensureDb, toNodeHandler(auth));
+
+// Stripe webhook: Stripe signs the exact raw bytes, so this route also comes
+// BEFORE express.json() and reads the body as a Buffer.
+app.post("/api/payment/webhook", express.raw({ type: "application/json" }), ensureDb, stripeWebhook);
 
 app.use(express.json({ limit: "1mb" }));
 
