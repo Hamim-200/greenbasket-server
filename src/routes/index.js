@@ -1,4 +1,5 @@
 import { Router } from "express";
+import adminRoutes from "./admin.routes.js";
 import cartRoutes from "./cart.routes.js";
 import categoryRoutes from "./category.routes.js";
 import managerRoutes from "./manager.routes.js";
@@ -21,5 +22,6 @@ router.use("/orders", orderRoutes);
 router.use("/payment", paymentRoutes);
 router.use("/stats", statsRoutes);
 router.use("/manager", managerRoutes);
+router.use("/admin", adminRoutes);
 
 export default router;
