@@ -28,6 +28,9 @@ export function errorHandler(err, req, res, _next) {
     status = 409;
     const field = Object.keys(err.keyValue || {})[0] || "field";
     message = `That ${field} is already in use`;
+  } else if (err?.name === "MulterError") {
+    status = 400;
+    message = err.code === "LIMIT_FILE_SIZE" ? "Image must be 2 MB or smaller" : `Upload problem: ${err.message}`;
   } else if (err?.type === "entity.parse.failed") {
     status = 400;
     message = "Request body is not valid JSON";
