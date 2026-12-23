@@ -7,6 +7,7 @@ import managerRoutes from "./manager.routes.js";
 import orderRoutes from "./order.routes.js";
 import paymentRoutes from "./payment.routes.js";
 import productRoutes from "./product.routes.js";
+import reviewRoutes from "./review.routes.js";
 import statsRoutes from "./stats.routes.js";
 import storeRoutes from "./store.routes.js";
 import userRoutes from "./user.routes.js";
@@ -25,5 +26,6 @@ router.use("/stats", statsRoutes);
 router.use("/manager", managerRoutes);
 router.use("/admin", adminRoutes);
 router.use("/ai", aiRoutes);
+router.use("/reviews", reviewRoutes);
 
 export default router;
