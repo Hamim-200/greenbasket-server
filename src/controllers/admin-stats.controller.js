@@ -46,6 +46,7 @@ export async function adminStats(req, res) {
       totalCustomers: userCount(ROLES.CUSTOMER),
       totalManagers: userCount(ROLES.MANAGER),
       pendingManagers: userCount(ROLES.MANAGER, USER_STATUS.PENDING),
+      totalStores: stores.reduce((n, s) => n + s.count, 0),
       activeStores: stores.find((s) => s._id === true)?.count ?? 0,
       totalProducts: products,
       totalOrders: orders.reduce((n, o) => n + o.count, 0),

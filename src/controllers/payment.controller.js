@@ -2,7 +2,7 @@ import { TRANSACTION_STATUS } from "../constants/index.js";
 import { env } from "../config/env.js";
 import { stripe } from "../lib/stripe.js";
 import { Order, Transaction } from "../models/index.js";
-import { applySession, cancelByCustomer, closeTransaction, markPaid, refreshFromStripe } from "../services/payment.service.js";
+import { applySession, cancelByCustomer, closeTransaction, markPaid, noteDecline, refreshFromStripe } from "../services/payment.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { sendSuccess } from "../utils/response.js";
 
@@ -45,6 +45,9 @@ export async function stripeWebhook(req, res) {
     case "checkout.session.expired":
       await applySession(session);
       break;
+    case "payment_intent.payment_failed":
+      await noteDecline(event.data.object);
+      break;
     default:
       break; // other events are not used
   }
@@ -69,5 +72,5 @@ export async function confirmPayment(req, res) {
 export async function cancelPayment(req, res) {
   const transaction = await cancelByCustomer({ tranId: req.valid.body.tranId, userId: req.user._id });
   const data = await paymentResult(transaction);
-  sendSuccess(res, { data, message: data.status === TRANSACTION_STATUS.SUCCESS ? "This payment was already completed" : "Payment cancelled" });
+  sendSuccess(res, { data, message: data.status === TRANSACTION_STATUS.SUCCESS ? "This payment was already completed" : data.status === TRANSACTION_STATUS.FAILED ? "Payment failed" : "Payment cancelled" });
 }

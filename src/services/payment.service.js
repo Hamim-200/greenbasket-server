@@ -136,11 +136,37 @@ export async function closeTransaction(tranId, status, reason) {
   return transaction;
 }
 
+// Stripe webhook payment_intent.payment_failed: a card was declined on the
+// payment page. The customer can still try another card there, so the payment
+// stays open. We only remember why it was declined.
+export async function noteDecline(paymentIntent) {
+  const tranId = paymentIntent.metadata?.tranId;
+  if (!tranId) return;
+  await Transaction.updateOne(
+    { tranId, status: TRANSACTION_STATUS.PENDING },
+    { $set: { declineReason: paymentIntent.last_payment_error?.message || "Your card was declined." } },
+  );
+}
+
+// Closes an unpaid payment. After a declined card it counts as Failed,
+// otherwise as Cancelled with the given reason.
+async function closeUnpaid(tranId, reason, declineFromStripe) {
+  const transaction = await Transaction.findOne({ tranId }).select("declineReason").lean();
+  const decline = declineFromStripe || transaction?.declineReason;
+  return decline
+    ? closeTransaction(tranId, TRANSACTION_STATUS.FAILED, decline)
+    : closeTransaction(tranId, TRANSACTION_STATUS.CANCELLED, reason);
+}
+
 // Ends an unpaid card checkout: expires the Stripe session so the old payment
 // page cannot be paid any more, then gives the stock back.
 // If the customer paid at the very last second, the payment wins.
 async function endOpenTransaction(transaction, reason) {
+  let decline = "";
   if (stripe && transaction.stripeSessionId) {
+    // Ask before expiring: was a card declined on the payment page?
+    const open = await stripe.checkout.sessions.retrieve(transaction.stripeSessionId, { expand: ["payment_intent"] });
+    decline = open.payment_intent?.last_payment_error?.message ?? "";
     try {
       await stripe.checkout.sessions.expire(transaction.stripeSessionId);
     } catch {
@@ -149,7 +175,7 @@ async function endOpenTransaction(transaction, reason) {
     const session = await stripe.checkout.sessions.retrieve(transaction.stripeSessionId);
     if (session.status === "complete" && session.payment_status === "paid") return markPaid(session);
   }
-  return closeTransaction(transaction.tranId, TRANSACTION_STATUS.CANCELLED, reason);
+  return closeUnpaid(transaction.tranId, reason, decline);
 }
 
 export async function cancelByCustomer({ tranId, userId }) {
@@ -175,7 +201,7 @@ export async function refreshFromStripe(transaction) {
 export async function applySession(session) {
   if (session.status === "complete" && session.payment_status === "paid") return markPaid(session);
   if (session.status === "expired") {
-    return closeTransaction(session.metadata?.tranId, TRANSACTION_STATUS.CANCELLED, "Payment time ran out");
+    return closeUnpaid(session.metadata?.tranId, "Payment time ran out");
   }
   return Transaction.findOne({ tranId: session.metadata?.tranId });
 }

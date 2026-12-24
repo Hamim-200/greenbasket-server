@@ -15,6 +15,7 @@ const transactionSchema = new mongoose.Schema(
     stripeSessionId: { type: String, default: null },
     paymentIntentId: { type: String, default: null },
     failureReason: { type: String, default: "" },
+    declineReason: { type: String, default: "" }, // last declined card attempt, while the payment is still open
     paidAt: { type: Date, default: null },
   },
   { timestamps: true },
