@@ -2,9 +2,8 @@
 
 **The REST API of GreenBasket, a smart grocery marketplace and delivery system.** The website is in a separate repository, `greenbasket-client`.
 
-- **Live site:** YOUR-SITE
-- **API:** YOUR-API (health check: YOUR-API/api/health)
-- **Client repository:** YOUR-CLIENT-REPO
+- **Live site:** [LIVE SITE](https://greenbasket-client-iota.vercel.app/)
+- **Client repository:** [CLIENT-REPO](https://github.com/Hamim-200/greenbasket-client)
 
 ## Purpose
 
