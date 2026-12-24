@@ -15,9 +15,22 @@ if (!env.authSecret) {
 
 // Better Auth talks to MongoDB through the official driver. The client is
 // cached on globalThis so a warm Vercel function reuses one connection pool.
-const mongoClient = globalThis.__greenbasketAuthMongo ?? new MongoClient(env.mongodbUri || "mongodb://127.0.0.1:27017");
+const mongoClient =
+  globalThis.__greenbasketAuthMongo ??
+  new MongoClient(env.mongodbUri || "mongodb://127.0.0.1:27017", {
+    serverSelectionTimeoutMS: 10_000,
+    maxPoolSize: 5,
+    maxIdleTimeMS: 60_000,
+  });
 globalThis.__greenbasketAuthMongo = mongoClient;
 const db = mongoClient.db(env.mongodbDb);
+
+// If the first connection fails, the driver keeps the closed connection and every
+// later query fails with "Topology is closed". Calling connect() opens a new one.
+// When it is already connected, connect() returns right away.
+export async function connectAuthDB() {
+  await mongoClient.connect();
+}
 
 const SIGN_UP_ROLES = [ROLES.CUSTOMER, ROLES.MANAGER]; // "admin" can never self-register
 

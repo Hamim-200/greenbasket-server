@@ -2,9 +2,9 @@ import cors from "cors";
 import express from "express";
 import { toNodeHandler } from "better-auth/node";
 import helmet from "helmet";
-import { dbState } from "./config/db.js";
+import { connectDB, dbState } from "./config/db.js";
 import { env } from "./config/env.js";
-import { auth } from "./lib/auth.js";
+import { auth, connectAuthDB } from "./lib/auth.js";
 import { ensureDb } from "./middlewares/ensureDb.js";
 import { errorHandler, notFound } from "./middlewares/error.js";
 import { stripeWebhook } from "./controllers/payment.controller.js";
@@ -46,11 +46,25 @@ app.get("/", (_req, res) => {
   res.json({ success: true, message: "GreenBasket API is running", data: { docs: "/api/health" } });
 });
 
-app.get("/api/health", (_req, res) => {
-  res.json({
-    success: true,
-    message: "OK",
-    data: { status: "ok", environment: env.nodeEnv, database: dbState(), time: new Date().toISOString() },
+// Health check. It really tries MongoDB, because on Vercel a fresh function has
+// not connected yet and would always report "disconnected".
+app.get("/api/health", async (_req, res) => {
+  let healthy = true;
+  try {
+    await Promise.all([connectDB(), connectAuthDB()]);
+  } catch (error) {
+    healthy = false;
+    console.error("Health check: MongoDB connection failed:", error.message);
+  }
+  res.status(healthy ? 200 : 503).json({
+    success: healthy,
+    message: healthy ? "OK" : "Database is not reachable",
+    data: {
+      status: healthy ? "ok" : "error",
+      environment: env.nodeEnv,
+      database: dbState(),
+      time: new Date().toISOString(),
+    },
   });
 });
 
